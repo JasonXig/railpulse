@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Downloaded GTFS feeds and derived data stay local (see data/raw/README.md)
+data/raw/*
+!data/raw/README.md
+data/processed/*
+!data/processed/README.md
+
+# Generated outputs; regenerate them with the CLI
+outputs/figures/*
+!outputs/figures/.gitkeep
+outputs/reports/*
+!outputs/reports/.gitkeep
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Local files, editors, secrets
+.env
+.env.*
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

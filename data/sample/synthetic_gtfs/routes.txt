@@ -1,0 +1,4 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+01,RPDEMO,L,Alderbrook Junction – Dunmore Hill Local,2
+02,RPDEMO,X,"Alderbrook Junction – Dunmore Hill Express, night service",2
+03,RPDEMO,B,Cedar Park – Elmstead Halt Branch,2

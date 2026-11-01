@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+0100,Alderbrook Junction,40.0000,-100.0000
+0200,Birch Lane,40.0300,-99.9800
+0300,Cedar Park,40.0600,-99.9500
+0400,Dunmore Hill,40.0900,-99.9300
+0500,Elmstead Halt,40.0750,-99.9000

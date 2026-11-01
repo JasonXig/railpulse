@@ -1,0 +1,5 @@
+# Store text with LF line endings (GTFS accepts LF or CRLF)
+* text=auto eol=lf
+
+*.png binary
+*.zip binary

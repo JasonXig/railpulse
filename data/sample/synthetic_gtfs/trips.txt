@@ -1,0 +1,7 @@
+route_id,service_id,trip_id,trip_headsign,direction_id
+01,WKDY,101,Dunmore Hill,0
+01,WKDY,102,Dunmore Hill,0
+01,WKDY,151,Alderbrook Junction,1
+02,WKND,201,Dunmore Hill,0
+03,WKDY,301,Elmstead Halt,0
+03,WKDY,302,Cedar Park,1

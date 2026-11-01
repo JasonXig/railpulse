@@ -1,0 +1,4 @@
+# RailPulse declares its dependencies in exactly one place: pyproject.toml.
+# This file only exists for people who prefer `pip install -r requirements.txt`;
+# it installs RailPulse in editable mode together with the development extras.
+-e .[dev]

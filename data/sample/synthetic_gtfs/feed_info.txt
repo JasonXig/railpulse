@@ -1,0 +1,2 @@
+feed_publisher_name,feed_publisher_url,feed_lang,feed_version
+RailPulse project (synthetic sample data),https://example.com/railpulse-demo,en,synthetic-1
