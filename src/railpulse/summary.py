@@ -1,23 +1,26 @@
-"""Summarize a loaded GTFS feed: core table sizes, file inventory and caveats."""
+"""Summarize a loaded GTFS feed: table sizes, validation results and caveats."""
 
 from __future__ import annotations
 
 import textwrap
 from dataclasses import dataclass
 
-from railpulse.data_loader import REQUIRED_TABLES, GTFSFeed
+from railpulse.data_loader import OPTIONAL_TABLES, REQUIRED_TABLES, GTFSFeed
+from railpulse.data_validation import ValidationIssue, ValidationReport, validate_feed
 
-RAW_COUNTS_NOTE = (
-    "Counts are raw row counts. RailPulse does not yet validate columns or "
-    "references between tables."
+CHECKS_DESCRIPTION = "required columns, identifiers, references, stop_sequence and times"
+ROWS_NOTE = (
+    "Row numbers count data rows from 1, starting after the header row. The "
+    "row counts above include rows with problems."
 )
 NO_SERVICE_DATE_NOTE = (
     "No service date is selected, so the counts include trips from every "
     "service calendar in the feed."
 )
 FREQUENCIES_NOTE = (
-    "frequencies.txt is present. Frequency-based trips are counted once, as "
-    "listed in trips.txt; their repeated departures are not expanded or modeled."
+    "frequencies.txt defines frequency-based service. Those trips are counted "
+    "once, as listed in trips.txt; their repeated departures are not expanded "
+    "or modeled."
 )
 
 _LINE_WIDTH = 78
@@ -30,9 +33,12 @@ class FeedSummary:
     Attributes:
         source: Path the feed was loaded from.
         source_kind: ``"zip"`` or ``"directory"``.
-        row_counts: Rows per core file, such as ``{"stops.txt": 5, ...}``,
-            in the order of :data:`~railpulse.data_loader.REQUIRED_TABLES`.
+        row_counts: Rows per loaded file, such as ``{"stops.txt": 5, ...}``:
+            the core files in the order of
+            :data:`~railpulse.data_loader.REQUIRED_TABLES`, then any loaded
+            optional file, such as ``frequencies.txt``.
         other_files: ``.txt`` files present in the feed but not loaded.
+        validation: Result of :func:`~railpulse.data_validation.validate_feed`.
         notes: Caveats that apply to the numbers.
     """
 
@@ -40,16 +46,21 @@ class FeedSummary:
     source_kind: str
     row_counts: dict[str, int]
     other_files: tuple[str, ...]
+    validation: ValidationReport
     notes: tuple[str, ...]
 
 
 def summarize_feed(feed: GTFSFeed) -> FeedSummary:
-    """Count the rows of each core table and collect caveats for the reader."""
-    row_counts = {f"{table}.txt": len(feed.tables[table]) for table in REQUIRED_TABLES}
+    """Count and validate the core tables and collect caveats for the reader."""
+    loaded = [*REQUIRED_TABLES, *(table for table in OPTIONAL_TABLES if table in feed.tables)]
+    row_counts = {f"{table}.txt": len(feed.tables[table]) for table in loaded}
     other_files = tuple(name for name in feed.file_names if name not in row_counts)
+    validation = validate_feed(feed)
 
-    notes = [RAW_COUNTS_NOTE, NO_SERVICE_DATE_NOTE]
-    if "frequencies.txt" in feed.file_names:
+    notes = [ROWS_NOTE] if validation.issues else []
+    notes.append(NO_SERVICE_DATE_NOTE)
+    # A header-only frequencies.txt, which some publishers include, defines nothing.
+    if row_counts.get("frequencies.txt", 0) > 0:
         notes.append(FREQUENCIES_NOTE)
 
     return FeedSummary(
@@ -57,6 +68,7 @@ def summarize_feed(feed: GTFSFeed) -> FeedSummary:
         source_kind=feed.source_kind,
         row_counts=row_counts,
         other_files=other_files,
+        validation=validation,
         notes=tuple(notes),
     )
 
@@ -81,7 +93,42 @@ def format_summary(summary: FeedSummary) -> str:
         f"Other .txt files (not loaded): {other}", _LINE_WIDTH, subsequent_indent="  "
     )
 
+    lines.append("")
+    lines += _format_validation(summary.validation)
+
     lines += ["", "Notes"]
     for note in summary.notes:
-        lines += textwrap.wrap(note, _LINE_WIDTH, initial_indent="  - ", subsequent_indent="    ")
+        lines += _bullet(note)
     return "\n".join(lines)
+
+
+def _format_validation(report: ValidationReport) -> list[str]:
+    if not report.issues:
+        return textwrap.wrap(
+            f"Validation: no problems found (checked {CHECKS_DESCRIPTION}).",
+            _LINE_WIDTH,
+            subsequent_indent="  ",
+        )
+    errors, warnings = len(report.errors), len(report.warnings)
+    lines = [
+        f"Validation: {errors} error{'' if errors == 1 else 's'}, "
+        f"{warnings} warning{'' if warnings == 1 else 's'}"
+    ]
+    for issue in report.issues:
+        lines += _bullet(
+            f"{issue.severity.upper()} {issue.file_name}: {issue.message}{_rows_text(issue)}"
+        )
+    return lines
+
+
+def _rows_text(issue: ValidationIssue) -> str:
+    if not issue.rows:
+        return ""
+    label = "Row" if issue.count == 1 else "Rows"
+    text = f" {label} {', '.join(str(row) for row in issue.rows)}"
+    hidden = issue.count - len(issue.rows)
+    return f"{text} and {hidden:,} more." if hidden else f"{text}."
+
+
+def _bullet(text: str) -> list[str]:
+    return textwrap.wrap(text, _LINE_WIDTH, initial_indent="  - ", subsequent_indent="    ")

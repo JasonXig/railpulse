@@ -4,7 +4,8 @@ The loader is deliberately a *raw* layer: every column is read as text, so an
 identifier such as ``stop_id = "0100"`` keeps its leading zero and a GTFS time
 such as ``25:10:00`` is kept exactly as written. Only empty fields become
 missing values; strings such as ``"NA"`` or ``"None"`` stay text. Converting
-values to numbers or times is left to later, separately tested steps.
+values is left to separately tested steps: :mod:`railpulse.time_utils` parses
+times and :mod:`railpulse.data_validation` checks the tables.
 
 GTFS reference: https://gtfs.org/documentation/schedule/reference/
 """
@@ -24,6 +25,11 @@ from railpulse.errors import FeedLoadError, MissingTableError
 #: Tables RailPulse needs, in the order they are reported.
 REQUIRED_TABLES: tuple[str, ...] = ("stops", "routes", "trips", "stop_times")
 
+#: Optional tables that are loaded when present, because they change how the
+#: required tables should be read. ``frequencies.txt`` turns a trip into a
+#: series of departures, so the summary needs to know whether it has any rows.
+OPTIONAL_TABLES: tuple[str, ...] = ("frequencies",)
+
 FeedSourceKind = Literal["zip", "directory"]
 
 
@@ -35,8 +41,10 @@ class GTFSFeed:
         source: Path the feed was loaded from.
         source_kind: ``"zip"`` or ``"directory"``.
         tables: DataFrames keyed by table name without the ``.txt`` suffix,
-            for example ``"stop_times"``. Every value is a ``str``; empty CSV
-            fields are missing values (NaN). Treat the tables as read-only.
+            for example ``"stop_times"``: every table in
+            :data:`REQUIRED_TABLES`, plus any table in :data:`OPTIONAL_TABLES`
+            that the feed contains. Every value is a ``str``; empty CSV fields
+            are missing values (NaN). Treat the tables as read-only.
         file_names: Every ``.txt`` file at the top level of the feed, loaded
             or not, sorted by name.
     """
@@ -66,6 +74,8 @@ class GTFSFeed:
 def load_feed(source: str | Path) -> GTFSFeed:
     """Load the required GTFS tables from a ZIP archive or a directory.
 
+    Tables in :data:`OPTIONAL_TABLES` are loaded too when the feed has them.
+
     Args:
         source: Path to a GTFS ``.zip`` file, or to a directory containing
             the extracted ``.txt`` files.
@@ -73,7 +83,7 @@ def load_feed(source: str | Path) -> GTFSFeed:
     Raises:
         MissingTableError: If any file in :data:`REQUIRED_TABLES` is absent.
         FeedLoadError: If the path does not exist, is neither a ZIP archive
-            nor a directory, or a required file cannot be parsed.
+            nor a directory, or a file being loaded cannot be parsed.
     """
     path = Path(source)
     if path.is_dir():
@@ -94,7 +104,7 @@ def _load_directory(directory: Path) -> GTFSFeed:
     _check_required_files(directory, file_names, nested, "directory")
 
     tables = {}
-    for table in REQUIRED_TABLES:
+    for table in _tables_to_load(file_names):
         file_name = f"{table}.txt"
         with (directory / file_name).open("rb") as handle:
             tables[table] = _read_table(handle, file_name, directory)
@@ -112,7 +122,7 @@ def _load_zip(archive_path: Path) -> GTFSFeed:
             _check_required_files(archive_path, file_names, nested, "zip")
 
             tables = {}
-            for table in REQUIRED_TABLES:
+            for table in _tables_to_load(file_names):
                 file_name = f"{table}.txt"
                 with _open_member(archive, archive_path, file_name) as handle:
                     tables[table] = _read_table(handle, file_name, archive_path)
@@ -133,6 +143,11 @@ def _open_member(archive: zipfile.ZipFile, archive_path: Path, file_name: str) -
 
 def _txt_names(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted(name for name in names if name.endswith(".txt")))
+
+
+def _tables_to_load(file_names: tuple[str, ...]) -> tuple[str, ...]:
+    optional = tuple(table for table in OPTIONAL_TABLES if f"{table}.txt" in file_names)
+    return REQUIRED_TABLES + optional
 
 
 def _check_required_files(

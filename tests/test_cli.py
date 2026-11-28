@@ -40,6 +40,33 @@ def test_load_problem_is_one_line_on_stderr(feed_copy, capsys):
     assert "Traceback" not in captured.err
 
 
+def test_validation_error_prints_the_report_and_exits_1(feed_copy, capsys):
+    path = feed_copy / "stop_times.txt"
+    path.write_text(path.read_text(encoding="utf-8").replace(",0300,3,1", ",9999,3,1", 1), encoding="utf-8")
+
+    exit_code = main(["summary", "--feed", str(feed_copy)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert "ERROR stop_times.txt" in captured.out
+    assert re.search(r"^  stops\.txt +5$", captured.out, re.MULTILINE)
+    assert captured.err == (
+        "railpulse: error: the feed failed validation with 1 error; see the report above.\n"
+    )
+
+
+def test_validation_warnings_do_not_change_the_exit_code(feed_copy, capsys):
+    with (feed_copy / "routes.txt").open("a", encoding="utf-8") as routes:
+        routes.write("04,RPDEMO,U,Unused Route,2\n")
+
+    exit_code = main(["summary", "--feed", str(feed_copy)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "WARNING routes.txt: 1 route has no trips in trips.txt." in captured.out
+    assert captured.err == ""
+
+
 def test_summary_requires_a_feed(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["summary"])

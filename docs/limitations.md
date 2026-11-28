@@ -16,22 +16,42 @@ from any output.
   be analyzed when the feed provides usable transfer rules. Being close to
   another stop doesn't by itself mean a transfer is possible.
 
-## Current stage (after week 1)
+## Current stage (after week 2)
 
-- **No validation yet.** The loader checks that the four required files exist
-  and can be read as UTF-8 CSV. It doesn't yet check required columns,
-  duplicate or empty identifiers, references between tables, or
-  `stop_sequence` values. The summary therefore reports raw row counts.
-- **Times aren't parsed yet.** They are kept as text until week 2.
+- **Validation covers the core tables only.** It checks:
+  - the columns of `stops`, `routes`, `trips` and `stop_times`;
+  - identifiers and references between those tables;
+  - `stop_sequence` values and times.
+
+  It does **not** check:
+  - columns that are required only under certain conditions, such as
+    `stop_name`, `agency_id` and the route names;
+  - the values of enumerations such as `route_type` and `location_type`;
+  - whether a stop time refers to a station rather than a platform;
+  - `service_id` against `calendar.txt` or `calendar_dates.txt`;
+  - any optional file.
+
+  A feed with no RailPulse errors isn't necessarily a fully valid GTFS feed.
+  Dedicated GTFS validators check far more.
+- **Two RailPulse rules are stricter than GTFS:** every stop time needs a
+  `stop_id`, so GTFS-Flex services can't be analyzed, and times must not go
+  backwards along a trip.
+- **Tried on one real feed only.** The automated tests use the synthetic
+  sample. Caltrain's feed was run by hand on 2026-11-23 (see the development
+  log). Feeds from other publishers may still trigger unexpected errors.
+- **Times above `99:59:59` are rejected.** GTFS writes hours with at most two
+  digits, so a valid feed can't contain them.
 - **No service-date selection.** Every trip in the feed is included, whichever
   days it runs on.
 - **`frequencies.txt` isn't modeled.** Trips defined by headways are counted
   once, without their repeated departures.
-- **Only the four core tables are loaded.** Other files, such as
-  `calendar.txt`, `transfers.txt` and `shapes.txt`, are listed but not read.
+- **Only the four core tables and `frequencies.txt` are loaded.** Other files,
+  such as `calendar.txt`, `transfers.txt` and `shapes.txt`, are listed but not
+  read.
 - **Whole tables are held in memory as text.** That's fine for the sample and
   for small regional feeds, but memory use grows with feed size and hasn't been
-  measured for very large feeds yet.
+  measured for very large feeds yet. Validation works on whole columns at once
+  and makes temporary copies of `stop_times`, so it adds to that.
 - **ZIP files are read with Python's `zipfile` module.** An archive that uses
   a compression method `zipfile` can't decompress, such as Deflate64, is
   rejected with an error asking you to extract it and pass the folder.

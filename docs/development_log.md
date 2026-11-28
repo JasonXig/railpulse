@@ -3,6 +3,239 @@
 One entry per work session: what changed, why, how it was verified, and what
 comes next. The newest entry is at the top.
 
+## 2026-11-23: Week 2, first real feed (Caltrain)
+
+### Goal
+
+Run the loader and validation on a real railway feed, with the project owner's
+approval to download it. Fix any rule that reports a problem that isn't real.
+
+### What was done
+
+- Checked the file before downloading. A `HEAD` request returned
+  173,654 bytes, `application/zip`, last modified 2026-11-13.
+- Downloaded the file to `data/raw/caltrain-ca-us.zip`. `git check-ignore`
+  confirmed that Git ignores it.
+- Recorded the source, date, SHA-256 and terms in `data/raw/NOTES.md`, which
+  Git also ignores.
+- Listed the archive's contents before reading it: 28 files, about 0.83 MB
+  uncompressed, normal Deflate compression and no unsafe paths.
+- Ran `railpulse summary`.
+- Cross-checked the result with a separate script outside the repository.
+
+### Results
+
+`railpulse summary` reported no validation problems and exited with 0:
+
+- 106 stops, 5 routes, 257 trips and 5,414 stop times;
+- loading took about 0.01 s and validation about 0.03 s, not counting Python
+  start-up.
+
+The separate cross-check agreed with the validation:
+
+- every trip has stop times;
+- no time is blank, and every stop time has `timepoint=1`;
+- 161 stop times are at or after `24:00:00` (the latest is `25:29:00`), and
+  they parse correctly;
+- `stop_times.txt` isn't sorted by trip and `stop_sequence` in the file. That
+  confirms why the order has to come from `stop_sequence`.
+
+**One false caveat, fixed.** The feed contains a `frequencies.txt` with a
+header and no rows. The summary still said that frequency-based service isn't
+modeled, which wasn't true for this feed. Now:
+
+- `frequencies.txt` is loaded whenever it is present (`OPTIONAL_TABLES` in
+  `data_loader.py`);
+- its row count appears in the summary;
+- the caveat appears only if the file has at least one row.
+
+Four tests cover this: loading from a folder and from a ZIP, an empty file,
+and a header-only file.
+
+**Found for week 3: platforms and stations.** Every stop time refers to a
+platform (`location_type` 0), and every platform has a `parent_station`.
+`stops.txt` also lists stations and entrances. At each station, trains in
+different directions stop at different platforms. A graph of stops would
+therefore turn one station into separate nodes. Week 3 has to decide whether
+to merge platforms into their stations.
+
+### Verification
+
+| Python | pandas | numpy | pytest | Result |
+|---|---|---|---|---|
+| 3.12.10 | 3.1.0 | 2.5.4 | 9.2.0 | 168 passed |
+| 3.11.9 | 3.1.1 | 2.4.6 | 9.2.0 | 168 passed |
+| 3.11.9 | 2.2.3 | 2.4.6 | 9.2.0 | 168 passed |
+
+**Mutation check.** 12 mutants, the ten from 2026-11-16 plus two for this
+fix, were all caught:
+
+- the caveat shown for a header-only `frequencies.txt`;
+- `frequencies.txt` not loaded.
+
+**A problem with the check itself.** Since pytest started collecting doctests
+from `src/` (`--doctest-modules`), it imports the real package during
+collection. That happens before the mutant placed on `PYTHONPATH` is imported,
+so a first run reported both new mutants as "not caught". The check now runs
+`pytest tests`.
+
+The results from 2026-11-16 are still valid, because they were produced
+before that configuration change.
+
+### Next steps
+
+1. Week 3: `network_builder.py`. First decide two things with the project
+   owner:
+   - whether platforms are merged into their parent stations;
+   - how stops without times are handled.
+2. Then build directed edges between consecutive stops, combine repeated
+   edges (trip count, route IDs, median scheduled travel time) and add
+   networkx.
+3. `network_metrics.py`: degree, centrality and weighted shortest paths, with
+   a size warning before computing betweenness on large graphs.
+
+## 2026-11-16: Week 2, time parsing and validation
+
+### Goal
+
+Parse GTFS times, validate the core tables, and show the results in
+`railpulse summary`. Before using a real feed, check whether the candidate
+railway feed may be downloaded and how its terms work. The network model was
+left for week 3.
+
+### What was built
+
+| Area | Files |
+|---|---|
+| Times | `src/railpulse/time_utils.py`: `parse_gtfs_time`, `format_gtfs_time`, `parse_gtfs_times` (whole columns) |
+| Validation | `src/railpulse/data_validation.py`: `validate_feed`, `ValidationReport`, `ValidationIssue` |
+| Errors | `src/railpulse/errors.py`: `InvalidTimeError`, `FeedValidationError` |
+| Summary and CLI | `summary.py` prints the validation report; `cli.py` exits with 1 on validation errors |
+| Tests | `tests/test_time_utils.py`, `tests/test_data_validation.py`; `test_summary.py` and `test_cli.py` extended |
+| Docs | README, `docs/assumptions.md` (new week 2 section), `docs/limitations.md`, `data/raw/README.md` (Caltrain) |
+| Config | `pyproject.toml`: pytest also runs docstring examples (`--doctest-modules`) |
+
+### Decisions and reasons
+
+- **Problems are collected into a report, and errors give exit code 1**
+  (decided by the project owner, out of three options). The alternatives were
+  "report but always exit 0", which hides problems from scripts, and "stop at
+  the first error", which makes fixing a feed slow. Warnings don't change the
+  exit code.
+- **The rules were checked against the GTFS reference** (revised 2026-04-27)
+  before coding. This corrected last week's plan in one place: GTFS requires
+  an `arrival_time` at the first and last stop of a trip, but not a
+  `departure_time`.
+- **"stop_sequence increases along the trip" is checked as "no repeats".**
+  Stops are ordered by the value itself, so a repeat is the only way to break
+  the rule. A trip with a repeat has no defined order. The order checks skip
+  it instead of guessing an order and reporting errors that might not be real.
+- **Two rules are RailPulse's own, and are labelled as such.** Times must not
+  go backwards along a trip, because week 3 uses travel times as edge weights.
+  The reference doesn't state this rule outright. Every stop time needs a
+  `stop_id`, so GTFS-Flex isn't supported.
+- **Strict time format.** Times with surrounding spaces are rejected, not
+  trimmed, and the error says why. The reference asks feeds not to contain
+  extra spaces. Hours are limited to two digits (up to `99:59:59`), so parsing
+  and formatting round-trip exactly.
+- **Whole-column parsing.** `parse_gtfs_times` uses one regular expression on
+  the whole column, because real `stop_times.txt` files can have millions of
+  rows. A test checks that it agrees with the single-value parser on every
+  valid and invalid example.
+- **Row numbers, not line numbers.** Issues count data rows from 1 after the
+  header. Line numbers would be wrong for files with blank lines or quoted line
+  breaks.
+- **No parsed tables are kept for week 3 yet.** Validation returns only a
+  report. The network builder will decide what typed data it needs. Designing
+  that now, with no code that uses it, would probably have to be redone.
+- **Conditionally required columns aren't checked yet.** Examples are
+  `stop_name` and the route names. The network and delay models don't depend
+  on them, and their conditions depend on enumerations RailPulse doesn't
+  validate yet. This is recorded in `docs/limitations.md`.
+
+### Real-feed check: Caltrain
+
+The project owner chose to check the terms first and to approve any download
+separately. Only the official web pages were read; nothing was downloaded.
+
+- The official page <https://www.caltrain.com/developer-resources> links to
+  the feed at
+  `https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip`.
+  That address is on a third-party host, and the page doesn't state the size.
+- Accessing the file means agreeing to Caltrain's Terms of Use.
+- The page's Developer License Agreement allows use, reproduction and
+  redistribution, but the general Terms of Use limit commercial and
+  derivative use.
+- The terms don't clearly allow republishing, so the feed and anything derived
+  from it stay out of the repository, as the handoff requires. The source and
+  a manual download procedure are documented in `data/raw/README.md`.
+
+### Verification
+
+Command: `pytest -q` from the repository root. It now runs 162 tests plus 2
+docstring examples.
+
+| Python | pandas | numpy | pytest | Result |
+|---|---|---|---|---|
+| 3.12.10 | 3.1.0 | 2.5.4 | 9.2.0 | 164 passed |
+| 3.11.9 | 3.1.1 | 2.4.6 | 9.2.0 | 164 passed |
+| 3.11.9 | 2.2.3 | 2.4.6 | 9.2.0 | 164 passed |
+
+All runs were on Windows 11. The 3.11 runs used a new temporary virtual
+environment outside the repository.
+
+**Mutation check.** Ten deliberately broken copies of the package were tested,
+each with one change, placed first on `PYTHONPATH`. The source wasn't edited.
+The first run caught eight. The two that passed showed gaps in the tests:
+
+- Not skipping trips with repeated `stop_sequence` values went unnoticed
+  because the test's data happened to stay in order. The test now uses a
+  repeat that would put 08:37 before 08:10 if the trip weren't skipped.
+- Reporting blank references as unknown went unnoticed because the test didn't
+  check that the blank value was reported only once. It now does.
+
+After those fixes, all ten are caught:
+
+- accepting minutes or seconds above 59;
+- accepting three-digit hours;
+- ordering stops by file row instead of `stop_sequence`;
+- not bridging stops without times;
+- keeping trips with repeated sequences;
+- comparing `stop_sequence` as text;
+- checking only the first stop for an arrival time;
+- counting blank references as unknown;
+- allowing a departure before the arrival;
+- exiting with 0 on validation errors.
+
+**Manual run.** `railpulse summary` on the sample printed "Validation: no
+problems found" and exited with 0. On a copy broken in three places, it printed
+the report shown in the README and exited with 1.
+
+### Known limitations
+
+See `docs/limitations.md`. The main ones:
+
+- RailPulse still hasn't been run on a real feed, so unexpected errors on real
+  data are possible.
+- Validation covers the four core tables only. It doesn't check enumerations
+  or conditionally required columns.
+- GTFS-Flex isn't supported.
+- Memory use on very large feeds hasn't been measured.
+
+### Next steps
+
+1. With the project owner's approval, download the Caltrain feed into
+   `data/raw/`, which Git ignores. Run `railpulse summary` on it and record the
+   results here. Adjust any rule that turns out to report problems that aren't
+   real.
+2. Week 3: `network_builder.py`. Sort each trip by `stop_sequence`, add a
+   directed edge between consecutive stops, and combine repeated edges with
+   trip counts, route IDs and the median scheduled travel time. Decide how
+   stops without times are handled, and whether platforms are merged into
+   their parent stations. Add networkx at that point.
+3. Week 3: `network_metrics.py` with degree, centrality and weighted shortest
+   paths, plus a size warning before computing betweenness on large graphs.
+
 ## 2026-10-30: Week 1, setup and GTFS loading
 
 ### Goal

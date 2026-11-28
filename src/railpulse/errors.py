@@ -5,6 +5,13 @@ so callers such as the command-line interface can tell expected, user-facing
 problems (a missing file, a malformed table) apart from programming errors.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from railpulse.data_validation import ValidationReport
+
 
 class RailPulseError(Exception):
     """Base class for errors that RailPulse raises deliberately."""
@@ -25,3 +32,23 @@ class MissingTableError(FeedLoadError):
     def __init__(self, message: str, missing_files: tuple[str, ...]) -> None:
         super().__init__(message)
         self.missing_files = missing_files
+
+
+class InvalidTimeError(RailPulseError, ValueError):
+    """A value is not a valid GTFS time, or seconds can't be written as one.
+
+    It is also a :class:`ValueError`, so code that only expects standard
+    exceptions can still catch it.
+    """
+
+
+class FeedValidationError(RailPulseError):
+    """A loaded GTFS feed has problems that make it unsafe to analyze.
+
+    Attributes:
+        report: The full validation report, including warnings.
+    """
+
+    def __init__(self, message: str, report: ValidationReport) -> None:
+        super().__init__(message)
+        self.report = report

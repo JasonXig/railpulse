@@ -41,7 +41,8 @@ version = { attr = "railpulse.__version__" }
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers"]
+testpaths = ["src", "tests"]
+# --doctest-modules also runs the examples in docstrings, so they can't go stale.
+addopts = ["-ra", "--strict-markers", "--doctest-modules"]
 # Treat warnings (e.g. pandas deprecations) as failures so they are fixed early.
 filterwarnings = ["error"]

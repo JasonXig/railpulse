@@ -67,6 +67,25 @@ def test_ignores_files_that_are_not_txt(feed_copy):
     assert "README.md" not in load_feed(feed_copy).file_names
 
 
+FREQUENCIES = "trip_id,start_time,end_time,headway_secs\n301,06:00:00,10:00:00,1800\n"
+
+
+@pytest.mark.parametrize("packaging", ["directory", "zip"])
+def test_loads_frequencies_when_present(feed_copy, make_zip, packaging):
+    (feed_copy / "frequencies.txt").write_text(FREQUENCIES, encoding="utf-8")
+    feed = load_feed(feed_copy if packaging == "directory" else make_zip(feed_copy))
+
+    assert tuple(feed.tables) == (*REQUIRED_TABLES, "frequencies")
+    assert feed.tables["frequencies"]["headway_secs"].tolist() == ["1800"]
+
+
+def test_unreadable_frequencies_file_is_reported(feed_copy):
+    (feed_copy / "frequencies.txt").write_text("", encoding="utf-8")
+
+    with pytest.raises(FeedLoadError, match="frequencies.txt .* is empty"):
+        load_feed(feed_copy)
+
+
 # --- Values stay raw text ------------------------------------------------------
 
 

@@ -24,9 +24,48 @@ Specification: <https://gtfs.org/documentation/schedule/reference/>
 3. Don't commit the raw feed unless its license clearly allows redistribution.
    Even then, check how much it would add to the repository first.
 
-A recommended railway feed will be documented here once its download page and
-license terms have been checked. Until then, use the synthetic sample in
-`data/sample/synthetic_gtfs/` or a feed you have checked yourself.
+## Candidate railway feed: Caltrain
+
+Caltrain runs commuter rail on the San Francisco Peninsula. Its official
+download page and terms were read on 2026-11-16. The feed was downloaded and
+run locally on 2026-11-23, and validation found no problems. The development
+log records only summary figures from that run.
+
+- **Official page:** <https://www.caltrain.com/developer-resources>
+- **Download link given on that page:**
+  <https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip>.
+  It is hosted by Trillium, a third party, not on caltrain.com. The page
+  doesn't state the file size, how often the feed is updated or which dates it
+  covers.
+- **Terms, as summarized from that page (read them yourself before
+  downloading):**
+  - Accessing the GTFS file means agreeing to Caltrain's
+    [Terms of Use](https://www.caltrain.com/terms-of-use).
+  - A Developer License Agreement on the same page grants limited, revocable
+    rights to use, reproduce and redistribute the data. It provides the data
+    as is, without warranty, and says the agreement can be changed or revoked
+    at any time.
+  - Caltrain's logo, system map and trademarks may not be used with the data
+    without approval.
+  - The general Terms of Use limit commercial use and derivative use of the
+    website's contents. The page doesn't say how they combine with the
+    developer licence.
+- **RailPulse's decision:** because those terms don't clearly allow
+  republishing, neither the feed nor data files derived from it are committed
+  to this repository. Derived data files include processed tables and exported
+  results. Documentation may mention summary figures about a run, such as row
+  counts or the number of validation problems.
+
+To use it:
+
+1. Open the official page and read the terms.
+2. Download the ZIP from the link on that page and save it as
+   `data/raw/caltrain-ca-us.zip`.
+3. Write down the download date and the terms in `data/raw/NOTES.md`.
+4. Run `railpulse summary --feed data/raw/caltrain-ca-us.zip`.
+
+Otherwise, use the synthetic sample in `data/sample/synthetic_gtfs/` or a feed
+you have checked yourself.
 
 ## Try it
 

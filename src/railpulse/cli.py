@@ -6,7 +6,8 @@ Usage::
     python -m railpulse.cli summary --feed PATH
 
 Exit codes: 0 on success, 1 when RailPulse reports a problem with the input
-(for example a missing GTFS file), 2 for invalid command-line usage.
+(for example a missing GTFS file, or a feed that fails validation), 2 for
+invalid command-line usage. Validation warnings don't change the exit code.
 """
 
 from __future__ import annotations
@@ -34,10 +35,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     summary = commands.add_parser(
         "summary",
-        help="print row counts of the core GTFS tables",
+        help="validate a feed and print the row counts of its core tables",
         description=(
-            "Load a GTFS feed and print the row counts of stops.txt, routes.txt, "
-            "trips.txt and stop_times.txt."
+            "Load a GTFS feed, print the row counts of stops.txt, routes.txt, "
+            "trips.txt and stop_times.txt, and report validation problems. Exits "
+            "with code 1 if validation finds an error."
         ),
     )
     summary.add_argument(
@@ -52,8 +54,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run_summary(args: argparse.Namespace) -> int:
-    feed = load_feed(args.feed)
-    print(format_summary(summarize_feed(feed)))
+    summary = summarize_feed(load_feed(args.feed))
+    print(format_summary(summary))
+    errors = len(summary.validation.errors)
+    if errors:
+        print(
+            f"{PROG}: error: the feed failed validation with {errors} "
+            f"error{'' if errors == 1 else 's'}; see the report above.",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

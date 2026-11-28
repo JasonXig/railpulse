@@ -3,8 +3,8 @@
 **Railway network reliability and delay-propagation analysis built on GTFS Schedule data.**
 
 > **Status: early development.** RailPulse is working towards `v0.1.0`. Right
-> now it can load a GTFS feed and summarize it; everything else in this README
-> is marked as planned until it has been built and tested.
+> now it can load, validate and summarize a GTFS feed; everything else in this
+> README is marked as planned until it has been built and tested.
 
 ## Why RailPulse?
 
@@ -34,10 +34,10 @@ assumptions.
 |---|---|
 | Load a GTFS feed from a `.zip` file or a folder (`stops`, `routes`, `trips`, `stop_times`) | Implemented |
 | Clear errors for missing, empty, malformed or non-UTF-8 files | Implemented |
-| `railpulse summary`: row counts, file inventory and caveats | Implemented |
+| `railpulse summary`: row counts, validation report, file inventory and caveats | Implemented |
 | Synthetic sample feed for offline tests | Implemented |
-| GTFS time parsing, including times after `24:00:00` | Planned (week 2) |
-| Validation of columns, identifiers and references between tables | Planned (week 2) |
+| GTFS time parsing and formatting in service-day seconds, including times after `24:00:00` | Implemented |
+| Validation of columns, identifiers, references, `stop_sequence` and times, with row numbers | Implemented |
 | Directed stop-to-stop network with repeated connections combined | Planned (week 3) |
 | Degree, centrality and weighted shortest paths | Planned (week 3) |
 | Single-trip downstream delay simulation with CSV/JSON export | Planned (week 4) |
@@ -51,8 +51,8 @@ Solid arrows are implemented; dashed arrows are planned.
 ```mermaid
 flowchart LR
     feed["GTFS feed<br/>.zip or folder"] --> load["Load raw tables<br/>data_loader.py"]
-    load --> summary["Feed summary<br/>summary.py, cli.py"]
-    load -.-> validate["Parse times and validate<br/>week 2"]
+    load --> validate["Parse times and validate<br/>time_utils.py, data_validation.py"]
+    validate --> summary["Feed summary<br/>summary.py, cli.py"]
     validate -.-> network["Build directed network<br/>week 3"]
     network -.-> metrics["Metrics and figures<br/>week 3"]
     network -.-> simulate["Delay simulation<br/>week 4"]
@@ -66,8 +66,13 @@ flowchart LR
 - To analyze a real network, download a GTFS Schedule feed yourself and put it
   in [`data/raw/`](data/raw/), which Git ignores. Check the feed's license
   before you use or share it. See [`data/raw/README.md`](data/raw/README.md).
-- A recommended railway feed (Caltrain is a candidate) will be documented once
-  its download page and license terms have been checked.
+- **Real railway feed used for testing: Caltrain.** The official download page
+  and terms were checked on 2026-11-16. The feed was run locally on
+  2026-11-23, and validation found no problems.
+
+  The terms don't clearly allow republishing the data. Neither the feed nor
+  data files derived from it are committed here. How to get it yourself:
+  [`data/raw/README.md`](data/raw/README.md#candidate-railway-feed-caltrain).
 
 ## Installation
 
@@ -118,23 +123,44 @@ Feed: data\sample\synthetic_gtfs (directory)
 
 Other .txt files (not loaded): agency.txt, calendar.txt, feed_info.txt
 
+Validation: no problems found (checked required columns, identifiers,
+  references, stop_sequence and times).
+
 Notes
-  - Counts are raw row counts. RailPulse does not yet validate columns or
-    references between tables.
   - No service date is selected, so the counts include trips from every
     service calendar in the feed.
 ```
 
-Problems with the input are reported in one line, without a Python traceback.
-For example, here is a ZIP made from the folder rather than the folder's
-contents:
+The validation report lists every problem at once, with the row numbers
+where it occurs. Below is the output for a copy of the sample feed that was
+broken on purpose. One stop time refers to a stop that doesn't exist. Another
+leaves before it arrives. A new route has no trips.
+
+```text
+Validation: 2 errors, 1 warning
+  - ERROR stop_times.txt: 1 row refers to a stop_id that is not in stops.txt
+    (for example '9999'). Row 3.
+  - ERROR stop_times.txt: 1 row has a departure_time earlier than its
+    arrival_time. Row 7.
+  - WARNING routes.txt: 1 route has no trips in trips.txt. Row 4.
+```
+
+After the report, the command prints
+`railpulse: error: the feed failed validation with 2 errors; see the report above.`
+to stderr. Errors make the feed unsafe to analyze. Warnings are worth reading
+but don't make it unusable.
+
+A feed that can't be read at all gets a one-line error and no Python
+traceback. For example, here is a ZIP made from the folder rather than from the
+folder's contents:
 
 ```text
 railpulse: error: GTFS feed downloaded_feed.zip is missing required file(s): stops.txt, routes.txt, trips.txt, stop_times.txt. Found gtfs/routes.txt, gtfs/stop_times.txt, gtfs/stops.txt, gtfs/trips.txt in a subfolder; GTFS files must be at the top level of the feed, so re-create the ZIP from inside that folder.
 ```
 
-Exit codes: `0` success, `1` a problem with the feed, `2` invalid command-line
-usage.
+Exit codes: `0` success, including feeds with validation warnings only; `1` a
+feed that can't be read or that has validation errors; `2` invalid
+command-line usage.
 
 ### Network analysis and delay simulation
 
@@ -144,9 +170,12 @@ Planned for weeks 3 and 4. They will be added to this section once they work.
 
 - The loader keeps every value as text, so identifiers such as `0100` and times
   such as `25:12:00` are never altered. Only empty fields count as missing.
+- Times are seconds since the start of the service day, so `25:10:00` is
+  90,600 seconds and not a clock time.
+- Most validation rules come from the GTFS reference. Two are RailPulse's own:
+  every stop time needs a `stop_id`, so GTFS-Flex isn't supported, and times
+  must not go backwards along a trip.
 - No service date is selected yet: every trip in the feed is included.
-- Columns and references between tables aren't validated yet, so the summary
-  shows raw row counts.
 
 Full lists: [`docs/assumptions.md`](docs/assumptions.md) and
 [`docs/limitations.md`](docs/limitations.md).
@@ -157,10 +186,16 @@ Full lists: [`docs/assumptions.md`](docs/assumptions.md) and
 pytest -q
 ```
 
-The tests use only the synthetic sample feed and the temporary copies they
-make of it, so they run offline. They cover loading from folders and ZIP files,
-keeping values as raw text, every missing-file and unreadable-file error, the
-summary and the command-line interface. The environments used for each
+The tests use only the synthetic sample feed and copies of it that they change
+on purpose, so they run offline. They cover:
+
+- loading from folders and ZIP files, keeping values as raw text, and every
+  missing-file and unreadable-file error;
+- valid, invalid and boundary GTFS times;
+- every validation rule, each broken one at a time;
+- the summary and the command-line interface.
+
+`pytest` also runs the examples in docstrings. The environments used for each
 verified run are recorded in [`docs/development_log.md`](docs/development_log.md).
 
 ## Project structure
@@ -177,7 +212,9 @@ railpulse/
 │   └── reports/                # generated reports (git-ignored)
 ├── src/railpulse/
 │   ├── data_loader.py          # read a GTFS .zip or folder as raw text tables
-│   ├── summary.py              # row counts, file inventory and caveats
+│   ├── time_utils.py           # GTFS times <-> service-day seconds
+│   ├── data_validation.py      # columns, identifiers, references, sequences, times
+│   ├── summary.py              # row counts, validation report and caveats
 │   ├── cli.py                  # `railpulse` command
 │   └── errors.py               # exception hierarchy
 ├── tests/
@@ -185,14 +222,13 @@ railpulse/
 └── requirements.txt            # installs the package with dev extras
 ```
 
-Modules for later milestones (`time_utils.py`, `data_validation.py`,
-`network_builder.py`, `network_metrics.py`, `delay_simulator.py`,
-`visualization.py`) will be added when they are built.
+Modules for later milestones (`network_builder.py`, `network_metrics.py`,
+`delay_simulator.py`, `visualization.py`) will be added when they are built.
 
 ## Roadmap
 
 - [x] **Week 1:** project setup, synthetic feed, GTFS loading, `summary` command
-- [ ] **Week 2:** GTFS time parsing and input validation
+- [x] **Week 2:** GTFS time parsing and input validation
 - [ ] **Week 3:** directed network, metrics, first figures
 - [ ] **Week 4:** single-trip delay simulation and export
 - [ ] **Week 5:** figures, methodology, assumptions and limitations
