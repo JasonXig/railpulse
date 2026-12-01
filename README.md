@@ -62,9 +62,11 @@ flowchart LR
 
 ## Data and licensing
 
-- This repository contains only a **synthetic sample feed**
-  ([`data/sample/synthetic_gtfs/`](data/sample/)) written for RailPulse. It
-  contains no third-party data and is covered by the MIT license.
+- The only feed in this repository is a **synthetic sample feed**
+  ([`data/sample/synthetic_gtfs/`](data/sample/)) written for RailPulse and
+  covered by the MIT license. The Caltrain figures in `docs/figures/` are
+  derived from Caltrain's data and are not covered by the MIT license; see
+  [Example: Caltrain](#example-caltrain).
 - To analyze a real network, download a GTFS Schedule feed yourself and put it
   in [`data/raw/`](data/raw/), which Git ignores. Check the feed's license
   before you use or share it. See [`data/raw/README.md`](data/raw/README.md).
@@ -72,8 +74,11 @@ flowchart LR
   and terms were checked on 2026-11-16. The feed was run locally on
   2026-11-23, and validation found no problems.
 
-  The terms don't clearly allow republishing the data. Neither the feed nor
-  data files derived from it are committed here. How to get it yourself:
+  The raw feed and data files derived from it, such as the node and edge CSVs,
+  are not committed. The project owner decided on 2026-11-30 to publish
+  analysis results only: two figures and summary figures, each with a data
+  credit (see [Example: Caltrain](#example-caltrain)). How to get the feed
+  yourself:
   [`data/raw/README.md`](data/raw/README.md#candidate-railway-feed-caltrain).
 
 ## Installation
@@ -239,13 +244,44 @@ which skips Birch Lane, so it calls at Cedar Park only.
 - `--top N` sets how many stops are listed.
 - `--path FROM TO` prints the fastest route between two stops. A platform's ID
   finds its station.
+- `--credit TEXT` prints a data attribution on both figures and stores it in
+  the JSON summary.
 
-The figures below were generated from the synthetic sample. Figures from a
-real feed stay in your own `outputs/` folder.
+The figures below were generated from the synthetic sample:
 
 ![Network overview of the synthetic sample feed](docs/figures/sample_network_overview.png)
 
 ![Betweenness centrality ranking of the synthetic sample feed](docs/figures/sample_centrality_ranking.png)
+
+### Example: Caltrain
+
+Caltrain's commuter rail line on the San Francisco Peninsula, from its public
+GTFS feed downloaded on 2026-11-23. The feed itself isn't in this repository;
+[`data/raw/README.md`](data/raw/README.md#candidate-railway-feed-caltrain)
+explains how to get it. The figures were made with:
+
+```bash
+railpulse network --feed data/raw/caltrain-ca-us.zip --credit "Data: Caltrain GTFS feed (Peninsula Corridor Joint Powers Board), downloaded 2026-11-23. RailPulse is not affiliated with or endorsed by Caltrain."
+```
+
+**Network:** 30 stations and 78 directed connections, with every
+station reachable from every other. With `--stop-level`, the same feed gives 60
+platforms in two separate parts, one per direction. That is why platforms are
+merged by default.
+
+**Highest betweenness:** Palo Alto (0.517), Redwood City (0.512), Mountain View
+(0.488), Hillsdale and Sunnyvale (0.468 each). On a single line, stations near
+the middle lie on the fastest routes of the most station pairs, so they rank
+highest. The values describe the timetable's structure, not passenger numbers.
+
+![Network overview of Caltrain's scheduled service](docs/figures/caltrain_network_overview.png)
+
+![Betweenness centrality ranking of Caltrain stations](docs/figures/caltrain_centrality_ranking.png)
+
+*Data: Caltrain GTFS feed (Peninsula Corridor Joint Powers Board), downloaded
+2026-11-23, used under Caltrain's developer terms. RailPulse is not affiliated
+with or endorsed by Caltrain. Caltrain's name is used only to identify the data
+source.*
 
 ### Delay simulation
 
@@ -336,11 +372,17 @@ railpulse/
 ## Acknowledgments and data attribution
 
 - Feed format: the [GTFS Schedule reference](https://gtfs.org/documentation/schedule/reference/).
-- Sample data: written for this project; no third-party data is included.
+- Sample data: written for this project.
+- Caltrain example: analysis results derived from the Caltrain GTFS feed
+  (Peninsula Corridor Joint Powers Board), downloaded 2026-11-23. The feed
+  itself isn't included. RailPulse is not affiliated with or endorsed by
+  Caltrain.
 - Built with [pandas](https://pandas.pydata.org/),
   [NetworkX](https://networkx.org/) and [Matplotlib](https://matplotlib.org/),
   and tested with [pytest](https://pytest.org/).
 
 ## License
 
-[MIT](LICENSE). Feeds that you download keep their own licenses.
+[MIT](LICENSE), except the Caltrain figures in `docs/figures/caltrain_*.png`,
+which are derived from Caltrain's data and subject to its terms. Feeds that you
+download keep their own licenses.

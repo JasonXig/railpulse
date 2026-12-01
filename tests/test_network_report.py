@@ -56,6 +56,7 @@ def test_outputs_are_written(analysis, tmp_path):
 
     document = json.loads(outputs.summary_json.read_text(encoding="utf-8"))
     assert document["summary"]["node_count"] == 5
+    assert document["credit"] is None
     assert document["betweenness"] == {
         "weight": TRAVEL_TIME, "normalized": True, "approximate": False, "sample_size": None,
     }

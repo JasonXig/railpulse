@@ -80,11 +80,15 @@ def write_network_outputs(
     summary: NetworkSummary,
     metrics: NodeMetrics,
     output_dir: str | Path,
+    *,
+    credit: str | None = None,
 ) -> NetworkOutputs:
     """Write the node and edge tables, a JSON summary and two figures.
 
     Tables and the summary go to ``output_dir/reports``; figures go to
     ``output_dir/figures``. Existing files with the same names are replaced.
+    ``credit``, such as a data attribution, is printed on both figures and
+    stored in the summary.
     """
     output_dir = Path(output_dir)
     reports, figures = output_dir / "reports", output_dir / "figures"
@@ -102,6 +106,7 @@ def write_network_outputs(
     edges_table(graph).to_csv(outputs.edges_csv, index=False, lineterminator="\n")
     document = {
         "source": graph.graph.get("source"),
+        "credit": credit,
         "summary": asdict(summary),
         "interpolated_stop_times": graph.graph.get("interpolated_stop_times", 0),
         "betweenness": {
@@ -112,8 +117,8 @@ def write_network_outputs(
         },
     }
     outputs.summary_json.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    plot_network(graph, metrics, outputs.network_figure)
-    plot_centrality_ranking(metrics, outputs.ranking_figure)
+    plot_network(graph, metrics, outputs.network_figure, credit=credit)
+    plot_centrality_ranking(metrics, outputs.ranking_figure, credit=credit)
     return outputs
 
 

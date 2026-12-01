@@ -3,6 +3,48 @@
 One entry per work session: what changed, why, how it was verified, and what
 comes next. The newest entry is at the top.
 
+## 2026-11-30: Publishing Caltrain analysis results
+
+### Decision
+
+The project owner chose to publish Caltrain *analysis results*: the network
+figure, the centrality ranking and summary figures in the README. The
+alternatives were publishing nothing (the earlier decision, recommended) or
+also committing the raw feed.
+
+Before deciding, the owner was shown both sets of terms:
+
+- the developer licence grants revocable rights to use, reproduce and
+  redistribute the data;
+- the general Terms of Use limit commercial and derivative use.
+
+The raw feed and derived data files, such as the node and edge CSVs, stay out
+of the repository.
+
+### What changed
+
+- `railpulse network --credit TEXT`, and a `credit` argument for
+  `write_network_outputs`, `plot_network` and `plot_centrality_ranking`. The
+  credit is printed as the figures' last subtitle line, so it stays with an
+  image that is shared on its own. It is also stored in the JSON summary.
+- `docs/figures/caltrain_network_overview.png` and
+  `caltrain_centrality_ranking.png`, generated with the command shown in the
+  README. Their credit names the publisher and the download date, and says
+  that RailPulse isn't affiliated with Caltrain.
+- README: an "Example: Caltrain" section, and data attribution in the
+  acknowledgments. `data/raw/README.md` records the decision.
+- Three tests: the credit is the last subtitle line in both figures, and it
+  reaches the JSON summary through the CLI. The JSON summary now also has a
+  `credit` field (`null` by default).
+
+### Verification
+
+- `pytest -q`: 238 passed (Python 3.12.10, pandas 3.1.0, networkx 3.7,
+  matplotlib 3.11.2).
+- Both Caltrain figures were inspected after rendering. The credit at first
+  ran to the ranking figure's edge, so it is now wrapped at 64 characters,
+  like the rest of the subtitle.
+
 ## 2026-11-28: Week 3, network construction and metrics
 
 ### Goal

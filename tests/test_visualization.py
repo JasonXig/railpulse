@@ -8,6 +8,7 @@ import networkx as nx
 import pytest
 from feed_edits import with_tables
 
+from railpulse import visualization
 from railpulse.data_loader import load_feed
 from railpulse.network_builder import build_network
 from railpulse.network_metrics import node_metrics
@@ -73,6 +74,22 @@ def test_ranking_without_any_nonzero_stop(tmp_path):
     assert (metrics.table["betweenness_centrality"] == 0).all()
     assert_png(plot_centrality_ranking(metrics, tmp_path / "ranking.png"))
     assert_png(plot_network(graph, metrics, tmp_path / "network.png"))
+
+
+@pytest.mark.parametrize("draw", ["network", "ranking"])
+def test_credit_is_the_last_subtitle_line(network, tmp_path, monkeypatch, draw):
+    subtitles = []
+    monkeypatch.setattr(
+        visualization, "_titles", lambda figure, axes, title, subtitle: subtitles.append(subtitle)
+    )
+    metrics = node_metrics(network)
+    credit = "Data: Example Railway GTFS feed, downloaded 2026-01-01."
+    if draw == "network":
+        plot_network(network, metrics, tmp_path / "n.png", credit=credit)
+    else:
+        plot_centrality_ranking(metrics, tmp_path / "r.png", credit=credit)
+
+    assert subtitles[0].splitlines()[-1] == credit
 
 
 def test_stop_label():

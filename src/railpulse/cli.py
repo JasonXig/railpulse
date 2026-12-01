@@ -3,7 +3,7 @@
 Usage::
 
     railpulse summary --feed PATH
-    railpulse network --feed PATH [--output DIR] [--stop-level] [--path FROM TO]
+    railpulse network --feed PATH [--output DIR] [--stop-level] [--path FROM TO] [--credit TEXT]
     python -m railpulse.cli summary --feed PATH
 
 Exit codes: 0 on success, 1 when RailPulse reports a problem with the input
@@ -78,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="also print the fastest scheduled route between two stop IDs",
     )
     network.add_argument(
+        "--credit",
+        metavar="TEXT",
+        help="data attribution to print on the figures, such as the feed's publisher and date",
+    )
+    network.add_argument(
         "--top",
         type=int,
         default=10,
@@ -117,7 +122,7 @@ def _run_network(args: argparse.Namespace) -> int:
     summary = summarize_network(graph)
     metrics = node_metrics(graph)
     route = shortest_path(graph, *args.path) if args.path else None  # checked before writing
-    outputs = write_network_outputs(graph, summary, metrics, args.output)
+    outputs = write_network_outputs(graph, summary, metrics, args.output, credit=args.credit)
     print(format_network_report(graph, summary, metrics, route=route, outputs=outputs, top=args.top))
     return 0
 

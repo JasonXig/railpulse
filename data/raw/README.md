@@ -50,11 +50,16 @@ log records only summary figures from that run.
   - The general Terms of Use limit commercial use and derivative use of the
     website's contents. The page doesn't say how they combine with the
     developer licence.
-- **RailPulse's decision:** because those terms don't clearly allow
-  republishing, neither the feed nor data files derived from it are committed
-  to this repository. Derived data files include processed tables and exported
-  results. Documentation may mention summary figures about a run, such as row
-  counts or the number of validation problems.
+- **RailPulse's decision:** the terms don't clearly allow republishing the
+  data. The raw feed and data files derived from it, such as processed tables
+  and the node and edge CSVs, are therefore not committed.
+
+  On 2026-11-30 the project owner decided to publish analysis results:
+  - the network and centrality figures in `docs/figures/caltrain_*.png`;
+  - summary figures in the README.
+
+  Each carries the data credit and a statement that RailPulse isn't
+  affiliated with Caltrain. Caltrain's logo and system map aren't used.
 
 To use it:
 

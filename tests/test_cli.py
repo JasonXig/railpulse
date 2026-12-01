@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -88,6 +89,14 @@ def test_network_prints_the_fastest_route(sample_feed_dir, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "Fastest scheduled route: 31 min" in out
     assert "every stop separate" in out
+
+
+def test_network_credit_is_recorded(sample_feed_dir, tmp_path, capsys):
+    credit = "Data: Example Railway GTFS feed, downloaded 2026-01-01."
+    argv = ["network", "--feed", str(sample_feed_dir), "--output", str(tmp_path), "--credit", credit]
+    assert main(argv) == 0
+    summary = json.loads((tmp_path / "reports" / "network_summary.json").read_text(encoding="utf-8"))
+    assert summary["credit"] == credit
 
 
 def test_network_with_unknown_stop_fails_before_writing(sample_feed_dir, tmp_path, capsys):

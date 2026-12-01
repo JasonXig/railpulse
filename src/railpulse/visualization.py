@@ -35,12 +35,16 @@ OTHER_STOP = "#a3a19a"
 _DPI = 150
 
 
-def plot_centrality_ranking(metrics: NodeMetrics, path: str | Path, *, top: int = 15) -> Path:
+def plot_centrality_ranking(
+    metrics: NodeMetrics, path: str | Path, *, top: int = 15, credit: str | None = None
+) -> Path:
     """Draw a ranked bar chart of the stops with the highest betweenness.
 
     Stops with a betweenness of 0, which lie on no other stops' fastest route,
     are left out rather than drawn as empty rows; the subtitle says how many.
-    Its table twin is the node metrics CSV.
+    ``credit``, such as a data attribution, is added as the subtitle's last
+    line, so it stays with the figure if the image is shared on its own. Its
+    table twin is the node metrics CSV.
     """
     nonzero = metrics.table[metrics.table["betweenness_centrality"] > 0]
     table = nonzero.head(top)
@@ -63,7 +67,7 @@ def plot_centrality_ranking(metrics: NodeMetrics, path: str | Path, *, top: int 
         caveat += f" {zero} {'stop' if zero == 1 else 'stops'} with zero betweenness not shown."
     title = (f"Top {len(table)} stops by betweenness centrality" if len(table)
              else "No stop lies on another pair of stops' fastest route")
-    _titles(figure, axes, title, textwrap.fill(caveat, 64))
+    _titles(figure, axes, title, _with_credit(textwrap.fill(caveat, 64), credit))
     axes.set_xlabel("Share of other stops' fastest scheduled routes that pass through the stop",
                     color=INK_SECONDARY)
     _style_axes(axes, grid_axis="x")
@@ -71,15 +75,21 @@ def plot_centrality_ranking(metrics: NodeMetrics, path: str | Path, *, top: int 
 
 
 def plot_network(
-    graph: nx.DiGraph, metrics: NodeMetrics, path: str | Path, *, label_top: int = 5
+    graph: nx.DiGraph,
+    metrics: NodeMetrics,
+    path: str | Path,
+    *,
+    label_top: int = 5,
+    credit: str | None = None,
 ) -> Path:
     """Draw the network, highlighting and naming the stops with the highest betweenness.
 
     Stops are placed at their coordinates when every stop has them, and by a
     force-directed layout with a fixed seed otherwise. A line joins two stops
     that have scheduled service between them in either direction. Its width
-    shows the number of trips, both directions combined. Its table twin is the
-    edge CSV.
+    shows the number of trips, both directions combined. ``credit`` is added
+    as the subtitle's last line, as for :func:`plot_centrality_ranking`. Its
+    table twin is the edge CSV.
     """
     positions, geographic = _positions(graph)
     figure = Figure(figsize=(8, 8), facecolor=SURFACE, layout="constrained")
@@ -122,7 +132,7 @@ def plot_network(
     else:
         axes.set_axis_off()
         subtitle = "Stops placed by a force-directed layout: the feed lacks coordinates."
-    _titles(figure, axes, title, subtitle)
+    _titles(figure, axes, title, _with_credit(subtitle, credit))
 
     legend = [
         Line2D([], [], marker="o", linestyle="", markersize=8, color=HIGHLIGHT,
@@ -150,6 +160,10 @@ def _positions(graph: nx.DiGraph) -> tuple[dict[str, tuple[float, float]], bool]
 def stop_label(name: str | None, stop_id: str) -> str:
     """Name a stop as "Name (ID)", or just its ID when it has no name."""
     return f"{name} ({stop_id})" if name else stop_id
+
+
+def _with_credit(subtitle: str, credit: str | None) -> str:
+    return f"{subtitle}\n{textwrap.fill(credit, 64)}" if credit else subtitle
 
 
 def _titles(figure: Figure, axes: Axes, title: str, subtitle: str) -> None:
