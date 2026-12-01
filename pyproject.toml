@@ -20,9 +20,13 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering",
 ]
-# Runtime dependencies are added in the milestone that first uses them
-# (networkx and matplotlib arrive with the network-analysis milestone).
+# Runtime dependencies are added in the milestone that first uses them.
+# matplotlib before 3.10.7 emits a deprecation warning when imported with
+# pyparsing 3.3, which the tests treat as an error.
 dependencies = [
+    "matplotlib>=3.10.7,<4",
+    "networkx>=3.2,<4",
+    "numpy>=1.26,<3",
     "pandas>=2.2,<4",
 ]
 

@@ -16,7 +16,28 @@ from any output.
   be analyzed when the feed provides usable transfer rules. Being close to
   another stop doesn't by itself mean a transfer is possible.
 
-## Current stage (after week 2)
+## Current stage (after week 3)
+
+### Network and metrics
+
+- **No waiting or transfers.** The network knows how long trips take between
+  stops, but not how long a passenger waits for the next train. Fastest
+  routes are therefore optimistic.
+- **One network for the whole feed.** Without a service date, weekday,
+  weekend and holiday trips are combined.
+- **Interpolation ignores distance.** Stops without times share the time
+  between timed stops evenly. The real running times may differ.
+- **`--stop-level` can split stations.** If each direction uses its own
+  platform, the network at platform level splits into one part per direction.
+- **Large networks get estimated betweenness.** Above 2,000 nodes, it comes
+  from 500 sampled source stops. It is reproducible but approximate.
+- **Figures aren't maps.** Coordinates are plotted as-is, without a map
+  projection or background.
+- **Tested on one real feed.** The network was built for Caltrain only: 30
+  stations, 78 edges, about 2 seconds including start-up. Feeds with GTFS-Flex
+  or very large networks haven't been tried.
+
+### Input and validation
 
 - **Validation covers the core tables only.** It checks:
   - the columns of `stops`, `routes`, `trips` and `stop_times`;

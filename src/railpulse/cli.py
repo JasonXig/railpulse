@@ -3,6 +3,7 @@
 Usage::
 
     railpulse summary --feed PATH
+    railpulse network --feed PATH [--output DIR] [--stop-level] [--path FROM TO]
     python -m railpulse.cli summary --feed PATH
 
 Exit codes: 0 on success, 1 when RailPulse reports a problem with the input
@@ -20,6 +21,9 @@ from pathlib import Path
 from railpulse import __version__
 from railpulse.data_loader import load_feed
 from railpulse.errors import RailPulseError
+from railpulse.network_builder import build_network
+from railpulse.network_metrics import node_metrics, shortest_path, summarize_network
+from railpulse.network_report import format_network_report, write_network_outputs
 from railpulse.summary import format_summary, summarize_feed
 
 PROG = "railpulse"
@@ -42,15 +46,56 @@ def build_parser() -> argparse.ArgumentParser:
             "with code 1 if validation finds an error."
         ),
     )
-    summary.add_argument(
+    _add_feed_argument(summary)
+    summary.set_defaults(handler=_run_summary)
+
+    network = commands.add_parser(
+        "network",
+        help="build the stop-to-stop network and measure its structure",
+        description=(
+            "Build a directed network of scheduled service, compute degree and "
+            "betweenness centrality, and write CSV/JSON reports and figures. The "
+            "feed must pass validation."
+        ),
+    )
+    _add_feed_argument(network)
+    network.add_argument(
+        "--output",
+        type=Path,
+        default=Path("outputs"),
+        metavar="DIR",
+        help="folder for reports/ and figures/ (default: outputs)",
+    )
+    network.add_argument(
+        "--stop-level",
+        action="store_true",
+        help="keep platforms as separate nodes instead of merging them into stations",
+    )
+    network.add_argument(
+        "--path",
+        nargs=2,
+        metavar=("FROM", "TO"),
+        help="also print the fastest scheduled route between two stop IDs",
+    )
+    network.add_argument(
+        "--top",
+        type=int,
+        default=10,
+        metavar="N",
+        help="how many stops to list by betweenness (default: 10)",
+    )
+    network.set_defaults(handler=_run_network)
+    return parser
+
+
+def _add_feed_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--feed",
         required=True,
         type=Path,
         metavar="PATH",
         help="GTFS .zip file or directory containing the extracted .txt files",
     )
-    summary.set_defaults(handler=_run_summary)
-    return parser
 
 
 def _run_summary(args: argparse.Namespace) -> int:
@@ -64,6 +109,16 @@ def _run_summary(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    return 0
+
+
+def _run_network(args: argparse.Namespace) -> int:
+    graph = build_network(load_feed(args.feed), merge_platforms=not args.stop_level)
+    summary = summarize_network(graph)
+    metrics = node_metrics(graph)
+    route = shortest_path(graph, *args.path) if args.path else None  # checked before writing
+    outputs = write_network_outputs(graph, summary, metrics, args.output)
+    print(format_network_report(graph, summary, metrics, route=route, outputs=outputs, top=args.top))
     return 0
 
 

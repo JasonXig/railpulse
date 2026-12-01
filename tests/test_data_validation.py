@@ -4,10 +4,9 @@ Each test starts from the valid synthetic sample feed and breaks one thing, so
 a failure points at a single rule. Row numbers count data rows from 1.
 """
 
-from dataclasses import replace
-
 import pandas as pd
 import pytest
+from feed_edits import add_row, edit, with_tables
 
 from railpulse.data_loader import load_feed
 from railpulse.data_validation import (
@@ -27,23 +26,6 @@ TRIP_201_FIRST = 12
 @pytest.fixture
 def feed(sample_feed_dir):
     return load_feed(sample_feed_dir)
-
-
-def with_tables(feed, **tables):
-    """Return a copy of ``feed`` with some tables replaced."""
-    return replace(feed, tables={**feed.tables, **tables})
-
-
-def edit(table, position, **values):
-    """Return a copy of ``table`` with new values in the row at ``position``."""
-    table = table.copy()
-    for column, value in values.items():
-        table.loc[table.index[position], column] = value
-    return table
-
-
-def add_row(table, **values):
-    return pd.concat([table, pd.DataFrame([values])], ignore_index=True)
 
 
 def codes(report):
@@ -142,6 +124,22 @@ class TestReferences:
         assert issue.file_name == f"{table}.txt"
         assert issue.message == f"1 row refers to a {column} that is not in {target} (for example '9999')."
         assert issue.rows == (position + 1,)
+
+
+class TestParentStation:
+    def test_unknown_parent_station_is_reported(self, feed):
+        stops = feed.stops.assign(parent_station=None)
+        stops = edit(stops, 2, parent_station="S999")
+        issue = only_issue(validate_feed(with_tables(feed, stops=stops)), "unknown_reference")
+
+        assert issue.file_name == "stops.txt"
+        assert issue.message == (
+            "1 row refers to a parent_station that is not in stops.txt (for example 'S999')."
+        )
+
+    def test_parent_station_is_optional(self, feed):
+        assert "parent_station" not in feed.stops.columns
+        assert validate_feed(feed).issues == ()
 
 
 class TestStopSequence:

@@ -42,6 +42,11 @@ class InvalidTimeError(RailPulseError, ValueError):
     """
 
 
+class NetworkError(RailPulseError):
+    """A network question can't be answered, such as a route between stops that
+    aren't connected or a stop that isn't in the network."""
+
+
 class FeedValidationError(RailPulseError):
     """A loaded GTFS feed has problems that make it unsafe to analyze.
 

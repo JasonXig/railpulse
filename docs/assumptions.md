@@ -169,15 +169,111 @@ Specification used throughout: the
     header row. This stays correct even if the file has quoted line breaks or
     blank lines, which would shift editor line numbers.
 
-## Planned: network model and delay simulation (weeks 3–4)
+## Implemented: network model and metrics (week 3)
 
-These describe the intended design. They will be expanded, with reasons and
-tests, when the features are built.
+### Building the network
 
-- The graph will represent scheduled stop-to-stop service, not physical track.
-- When several trips run between the same two stops in the same direction,
-  they will share one directed edge whose attributes combine those trips.
-- Centrality will describe the structure of the network, not passenger
-  numbers, real-world importance or risk of failure.
+1. **The network shows scheduled service, not track.** Each trip, ordered by
+   `stop_sequence`, adds a directed edge from every stop to the next stop it
+   calls at. An express that skips stations therefore adds an edge between the
+   stations where it does stop. No edge is added in the opposite direction
+   unless a trip runs that way.
+
+2. **Only the feed's own data is used.** The network is built only from a feed
+   that passes validation. Only stops that some trip serves become nodes.
+   Trips with a single stop time add no edges.
+
+3. **Platforms are merged into stations by default** (decided by the project
+   owner).
+
+   - A stop with a `parent_station` becomes that station. Stops without a
+     parent remain their own node.
+   - `--stop-level` (or `merge_platforms=False`) keeps every `stop_id` as a
+     separate node instead.
+   - `stops.parent_station` must refer to a stop in `stops.txt`; validation
+     checks this.
+
+   *Why:* in many railway feeds, trains in each direction use their own
+   platform, so a station would otherwise become two unconnected nodes.
+   Caltrain is an example. Built from platforms, its network splits into two
+   separate parts, one per direction, and each platform's centrality counts
+   only half of the station's traffic.
+
+4. **Consecutive stops at the same node add no edge.** A trip might move
+   between two platforms of one station. With merging, both are the same node,
+   and a self-loop would mean nothing. The graph counts these cases in
+   `same_node_pairs_skipped`.
+
+5. **Repeated edges are combined.** All trips between the same two nodes in
+   the same direction share one edge. The edge records:
+
+   - the trips (`trip_ids`, `trip_count`) and routes (`route_ids`);
+   - the median, minimum and maximum travel time.
+
+   `trip_count` counts distinct trips. A trip that passes the same edge twice
+   counts once, but both passes contribute travel times.
+
+6. **Travel time runs from departure to the next arrival.** Time spent
+   standing at a stop isn't counted. The edge weight is the **median** over
+   all trips. The median was chosen so that one unusually slow or fast trip
+   doesn't shift the weight. With an even number of trips it is the mean of
+   the middle two, so it can be a half second.
+
+7. **Stops without times are interpolated by stop count** (decided by the
+   project owner, following the GTFS reference's advice to estimate or
+   interpolate such times).
+
+   - A stop with only one of its two times arrives and leaves at that time.
+   - A stop with neither gets a time on a straight line between the departure
+     from the previous timed stop and the arrival at the next. The time is
+     shared out evenly by the number of stops between them.
+
+   Distances (`shape_dist_traveled`) aren't used, so the estimate is crude
+   where stops are unevenly spaced. Each edge counts how many of its times
+   involve an interpolated stop (`interpolated_trip_count`).
+
+8. **Trip counts cover the whole feed.** No service date is selected, so
+   weekday and weekend trips are counted together. `trip_count` is "trips in
+   the feed", not "trips per day".
+
+### Measuring the network
+
+9. **Edge weights must be non-negative; zero is allowed.** Validation already
+   rules out negative times. Zero travel time can occur between nearby stops
+   in timetables that only give minutes. Shortest-path algorithms handle it,
+   so it is counted and reported rather than rejected. A missing, negative or
+   non-finite weight raises an error.
+
+10. **Betweenness centrality is weighted by travel time.** It counts the
+    fastest scheduled routes, not the routes with the fewest stops. It is
+    normalized to the share of ordered pairs of other stops,
+    (n − 1)(n − 2).
+
+    Above 2,000 nodes it is estimated from 500 sampled source stops with a
+    fixed random seed. The report says when this happens.
+
+11. **Degree centrality follows NetworkX's definition for directed networks**:
+    (in-degree + out-degree) / (n − 1). It can therefore exceed 1. For
+    example, it is 1.75 for Cedar Park in the sample.
+
+12. **Fastest routes add up median edge times.** They leave out waiting and
+    transfer time. They may also combine segments that no single trip runs
+    end to end, so a route's time is an optimistic estimate, not a journey
+    time.
+
+13. **Centrality describes structure only.** A high value means a stop lies
+    on many fastest scheduled routes. It doesn't measure passenger numbers,
+    real-world importance or the risk of delays.
+
+14. **Figures place stops at their coordinates**, as longitude and latitude,
+    without a map projection. The aspect ratio is adjusted for latitude. When
+    any stop lacks coordinates, a force-directed layout with a fixed seed is
+    used instead.
+
+## Planned: delay simulation (week 4)
+
+This describes the intended design. It will be expanded, with reasons and
+tests, when the feature is built.
+
 - The v0.1.0 delay model will add a constant delay to the selected trip from
   the chosen stop onwards, with no recovery.

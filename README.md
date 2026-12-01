@@ -3,8 +3,9 @@
 **Railway network reliability and delay-propagation analysis built on GTFS Schedule data.**
 
 > **Status: early development.** RailPulse is working towards `v0.1.0`. Right
-> now it can load, validate and summarize a GTFS feed; everything else in this
-> README is marked as planned until it has been built and tested.
+> now it can load, validate and summarize a GTFS feed, and build and measure
+> its stop-to-stop network. Everything else in this README is marked as
+> planned until it has been built and tested.
 
 ## Why RailPulse?
 
@@ -38,10 +39,11 @@ assumptions.
 | Synthetic sample feed for offline tests | Implemented |
 | GTFS time parsing and formatting in service-day seconds, including times after `24:00:00` | Implemented |
 | Validation of columns, identifiers, references, `stop_sequence` and times, with row numbers | Implemented |
-| Directed stop-to-stop network with repeated connections combined | Planned (week 3) |
-| Degree, centrality and weighted shortest paths | Planned (week 3) |
+| Directed stop-to-stop network with repeated connections combined; platforms merged into stations by default | Implemented |
+| Degree, betweenness centrality and fastest scheduled routes (`railpulse network`) | Implemented |
+| Figures: network overview and centrality ranking, with CSV/JSON twins | Implemented |
 | Single-trip downstream delay simulation with CSV/JSON export | Planned (week 4) |
-| Figures: network overview, centrality ranking, scheduled vs simulated times | Planned (weeks 3–5) |
+| Figure: scheduled vs simulated times | Planned (weeks 4–5) |
 | Service-date filtering, transfers, vehicle blocks, Monte Carlo scenarios, dashboard | Planned (v0.2.0) |
 
 ## Pipeline
@@ -53,8 +55,8 @@ flowchart LR
     feed["GTFS feed<br/>.zip or folder"] --> load["Load raw tables<br/>data_loader.py"]
     load --> validate["Parse times and validate<br/>time_utils.py, data_validation.py"]
     validate --> summary["Feed summary<br/>summary.py, cli.py"]
-    validate -.-> network["Build directed network<br/>week 3"]
-    network -.-> metrics["Metrics and figures<br/>week 3"]
+    validate --> network["Build directed network<br/>network_builder.py"]
+    network --> metrics["Metrics, reports and figures<br/>network_metrics.py, network_report.py,<br/>visualization.py"]
     network -.-> simulate["Delay simulation<br/>week 4"]
 ```
 
@@ -162,9 +164,92 @@ Exit codes: `0` success, including feeds with validation warnings only; `1` a
 feed that can't be read or that has validation errors; `2` invalid
 command-line usage.
 
-### Network analysis and delay simulation
+### Analyze the network
 
-Planned for weeks 3 and 4. They will be added to this section once they work.
+```bash
+railpulse network --feed data/sample/synthetic_gtfs --path 0100 0400
+```
+
+This turns the timetable into a directed network. Every trip, taken in
+`stop_sequence` order, links each stop to the next one it calls at. Trips
+between the same two stops in the same direction share one connection, which
+records:
+
+- how many trips use it, and which routes they belong to;
+- the median scheduled travel time, measured from departure to the next
+  arrival.
+
+The command validates the feed first and refuses one with validation errors.
+Output on Windows:
+
+```text
+RailPulse network analysis
+Feed: data\sample\synthetic_gtfs (platforms merged into stations)
+
+  Nodes                                5
+  Directed edges                       9
+  Strongly connected groups            1
+  Weakly connected groups              1
+  Edges with interpolated times        2
+  Edges with 0 s travel time           0
+
+Top 5 stops by betweenness centrality
+  Rank  Stop                        Betweenness   In  Out
+     1  Cedar Park (0300)                 0.833    4    3
+     2  Birch Lane (0200)                 0.250    2    2
+     3  Alderbrook Junction (0100)        0.000    1    2
+     4  Dunmore Hill (0400)               0.000    1    1
+     5  Elmstead Halt (0500)              0.000    1    1
+
+Fastest scheduled route: 31 min
+  Alderbrook Junction (0100)
+  -> Cedar Park (0300)  (+18 min)
+  -> Dunmore Hill (0400)  (+13 min)
+
+Files written
+  outputs\reports\network_nodes.csv
+  outputs\reports\network_edges.csv
+  outputs\reports\network_summary.json
+  outputs\figures\network_overview.png
+  outputs\figures\centrality_ranking.png
+
+Notes
+  - Centrality describes the network's structure. It doesn't measure passenger
+    numbers, real-world importance or the risk of delays.
+  - Travel times are medians of scheduled times between consecutive stops. A
+    route's time adds them up, leaves out waiting and transfers, and may
+    combine segments that no single trip runs end to end, so it is an
+    optimistic estimate.
+  - No service date is selected, so trip counts include every service calendar
+    in the feed.
+  - 1 stop time has no scheduled time; travel times there were interpolated by
+    stop count.
+```
+
+**Reading the output.** Betweenness centrality is the share of other stop
+pairs whose fastest scheduled route passes through a stop. Cedar Park lies on
+10 of the 12 such pairs. The fastest route from 0100 to 0400 takes the express,
+which skips Birch Lane, so it calls at Cedar Park only.
+
+**Options:**
+
+- `--output DIR` changes where files go; the default is `outputs/`.
+- `--stop-level` keeps platforms as separate nodes instead of merging them into
+  their `parent_station`.
+- `--top N` sets how many stops are listed.
+- `--path FROM TO` prints the fastest route between two stops. A platform's ID
+  finds its station.
+
+The figures below were generated from the synthetic sample. Figures from a
+real feed stay in your own `outputs/` folder.
+
+![Network overview of the synthetic sample feed](docs/figures/sample_network_overview.png)
+
+![Betweenness centrality ranking of the synthetic sample feed](docs/figures/sample_centrality_ranking.png)
+
+### Delay simulation
+
+Planned for week 4. It will be added to this section once it works.
 
 ## Assumptions and limitations
 
@@ -176,6 +261,10 @@ Planned for weeks 3 and 4. They will be added to this section once they work.
   every stop time needs a `stop_id`, so GTFS-Flex isn't supported, and times
   must not go backwards along a trip.
 - No service date is selected yet: every trip in the feed is included.
+- The network shows scheduled service between stops, not physical track.
+- By default, platforms are merged into their station.
+- Stops without times get interpolated times, shared out by stop count.
+- Centrality is a structural measure, not passenger numbers or risk.
 
 Full lists: [`docs/assumptions.md`](docs/assumptions.md) and
 [`docs/limitations.md`](docs/limitations.md).
@@ -193,7 +282,11 @@ on purpose, so they run offline. They cover:
   missing-file and unreadable-file error;
 - valid, invalid and boundary GTFS times;
 - every validation rule, each broken one at a time;
-- the summary and the command-line interface.
+- network construction, with travel times worked out by hand: stop order,
+  no invented reverse edges, combining repeated edges, interpolation and
+  platform merging;
+- centrality and fastest routes, checked against hand calculations;
+- the figures, reports, summary and command-line interface.
 
 `pytest` also runs the examples in docstrings. The environments used for each
 verified run are recorded in [`docs/development_log.md`](docs/development_log.md).
@@ -207,6 +300,7 @@ railpulse/
 │   ├── processed/              # derived data, later milestones (git-ignored)
 │   └── sample/synthetic_gtfs/  # tiny synthetic feed for tests and examples
 ├── docs/                       # assumptions, limitations, development log
+│   └── figures/                # README figures, generated from the sample feed
 ├── outputs/
 │   ├── figures/                # generated figures (git-ignored)
 │   └── reports/                # generated reports (git-ignored)
@@ -215,6 +309,10 @@ railpulse/
 │   ├── time_utils.py           # GTFS times <-> service-day seconds
 │   ├── data_validation.py      # columns, identifiers, references, sequences, times
 │   ├── summary.py              # row counts, validation report and caveats
+│   ├── network_builder.py      # directed stop-to-stop network
+│   ├── network_metrics.py      # size, degree, betweenness, fastest routes
+│   ├── network_report.py       # CSV/JSON reports and terminal text
+│   ├── visualization.py        # network and ranking figures
 │   ├── cli.py                  # `railpulse` command
 │   └── errors.py               # exception hierarchy
 ├── tests/
@@ -222,14 +320,13 @@ railpulse/
 └── requirements.txt            # installs the package with dev extras
 ```
 
-Modules for later milestones (`network_builder.py`, `network_metrics.py`,
-`delay_simulator.py`, `visualization.py`) will be added when they are built.
+`delay_simulator.py` will be added in week 4.
 
 ## Roadmap
 
 - [x] **Week 1:** project setup, synthetic feed, GTFS loading, `summary` command
 - [x] **Week 2:** GTFS time parsing and input validation
-- [ ] **Week 3:** directed network, metrics, first figures
+- [x] **Week 3:** directed network, metrics, first figures
 - [ ] **Week 4:** single-trip delay simulation and export
 - [ ] **Week 5:** figures, methodology, assumptions and limitations
 - [ ] **Week 6:** `v0.1.0` release and first blog post
@@ -240,8 +337,9 @@ Modules for later milestones (`network_builder.py`, `network_metrics.py`,
 
 - Feed format: the [GTFS Schedule reference](https://gtfs.org/documentation/schedule/reference/).
 - Sample data: written for this project; no third-party data is included.
-- Built with [pandas](https://pandas.pydata.org/) and tested with
-  [pytest](https://pytest.org/).
+- Built with [pandas](https://pandas.pydata.org/),
+  [NetworkX](https://networkx.org/) and [Matplotlib](https://matplotlib.org/),
+  and tested with [pytest](https://pytest.org/).
 
 ## License
 

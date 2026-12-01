@@ -3,6 +3,154 @@
 One entry per work session: what changed, why, how it was verified, and what
 comes next. The newest entry is at the top.
 
+## 2026-11-28: Week 3, network construction and metrics
+
+### Goal
+
+Build a directed stop-to-stop network from consecutive stops, combine repeated
+edges, and compute the network summary, centrality and weighted shortest
+paths. Produce a network figure and a centrality ranking.
+
+### What was built
+
+| Area | Files |
+|---|---|
+| Network | `src/railpulse/network_builder.py`: `build_network` |
+| Metrics | `src/railpulse/network_metrics.py`: `summarize_network`, `node_metrics`, `shortest_path` |
+| Reports | `src/railpulse/network_report.py`: node and edge CSVs, a JSON summary, terminal text |
+| Figures | `src/railpulse/visualization.py`: network overview and centrality ranking |
+| CLI | `railpulse network --feed PATH [--output DIR] [--stop-level] [--path FROM TO] [--top N]` |
+| Validation | `stops.parent_station` must refer to a stop in `stops.txt` |
+| Errors | `NetworkError` for unknown stops and missing routes |
+| Dependencies | networkx, matplotlib, and numpy (already used directly in week 2 but not declared) |
+| Tests | `test_network_builder.py`, `test_network_metrics.py`, `test_network_report.py`, `test_visualization.py`, shared helpers in `tests/feed_edits.py`; CLI tests extended |
+| Docs | README (usage, figures), `docs/assumptions.md` (new section), `docs/limitations.md`, `docs/figures/` |
+
+### Decisions and reasons
+
+- **Platforms are merged into stations by default, with `--stop-level`
+  available** (decided by the project owner). Caltrain shows why. At platform
+  level its network has 60 nodes in two separate parts, one per direction, and
+  60 strongly connected groups, because no platform can be reached again from
+  itself. At station level it has 30 nodes forming one strongly connected
+  group.
+- **Untimed stops are interpolated linearly by stop count** (decided by the
+  project owner). Each edge records how many of its times were interpolated.
+- **Travel time runs from departure to the next arrival, and the median is
+  used.** Dwell time belongs to the stop, not the edge. The median keeps one
+  unusual trip from shifting the weight.
+- **Zero-second edges are allowed and counted.** The handoff asks for
+  positive weights. Zero occurs legitimately in timetables that only give
+  minutes, and Dijkstra's algorithm handles it. Negative, missing and
+  non-finite weights are rejected.
+- **Betweenness is weighted by travel time.** It counts the fastest routes,
+  not the ones with the fewest stops. Above 2,000 nodes it is estimated from
+  500 sampled sources with a fixed seed, and the report says so. That is the
+  "documented option" for large networks the handoff asks for.
+- **The route's time is labelled optimistic.** Running it on Caltrain showed
+  that the fastest route can combine express segments that no single train
+  runs end to end. The report and the docs say so.
+- **The validation before building the network now covers
+  `parent_station`.** Merging depends on it, and it is a GTFS reference
+  between tables that week 2 didn't check.
+- **README figures come from the synthetic sample only.** Figures derived
+  from Caltrain stay in the git-ignored `outputs/`, in line with the data
+  decision of 2026-11-16.
+- **Figure style.** The figures were drawn after loading the dataviz
+  guidance:
+  - one highlight color, `#2a78d6`, checked with its palette validator, which
+    passed every check against the light surface;
+  - grays for context, solid hairline gridlines and ink-colored text;
+  - stops with zero betweenness are left out of the ranking, and the subtitle
+    says how many;
+  - each figure has a CSV twin.
+
+  Rendering the figures and looking at them led to three fixes: a subtitle
+  that was cut off, empty rows for zero values, and a title that said
+  "stations" when no platform had been merged.
+- **matplotlib's lower bound is 3.10.7, not 3.9.** Testing the lowest allowed
+  versions showed that matplotlib up to 3.10.6 emits a deprecation warning when
+  imported with the current pyparsing (3.3.3). The tests treat warnings as
+  errors. 3.10.7 is the first version without the warning.
+- **numpy is now declared.** `data_validation.py` has imported it since week
+  2, but it was only installed as a dependency of pandas.
+
+### Results
+
+| Feed | Nodes | Edges | Strong groups | Interpolated edges | Time |
+|---|---|---|---|---|---|
+| Synthetic sample | 5 | 9 | 1 | 2 | — |
+| Caltrain (stations) | 30 | 78 | 1 | 0 | ~1.8 s including start-up |
+| Caltrain (`--stop-level`) | 60 | 78 | 60 | 0 | — |
+
+On the sample, every edge, travel time, degree, betweenness value and the
+fastest route match hand calculations. These hand-calculated values are what
+the tests check. No Caltrain output files are committed.
+
+### Verification
+
+`pytest -q`: 232 tests plus 3 docstring examples, 235 in all.
+
+| Python | pandas | numpy | networkx | matplotlib | Result |
+|---|---|---|---|---|---|
+| 3.12.10 | 3.1.0 | 2.5.4 | 3.7 | 3.11.2 | 235 passed |
+| 3.11.9 | 3.1.1 | 2.4.6 | 3.6.1 | 3.11.2 | 235 passed |
+| 3.11.9 | 2.2.3 | 2.4.6 | 3.2.1 | 3.10.7 | 235 passed (lowest allowed versions) |
+
+pytest 9.2.0 everywhere, on Windows 11. The 3.11 environments were new
+temporary virtual environments outside the repository.
+
+**Mutation check.** 15 new mutants were tested on week 3 code, with the same
+method as before (only `tests/` is run). The first run caught 12. The three
+that passed were all cases where the sample data happened to give the same
+answer either way:
+
+- the mean instead of the median: the sample's travel times are symmetric;
+- counting passes instead of trips: no sample trip passes an edge twice;
+- shortest paths ignoring weights: the sample's fastest route is also the
+  one with the fewest edges.
+
+Each now has a test that tells the two apart. After that, all 15 are caught,
+as are the 12 mutants from week 2.
+
+**Manual run.** The README's network output was produced by the README
+command, and a script confirmed that it matches the actual output exactly.
+Figures for the sample and for Caltrain were rendered and inspected.
+
+### Known limitations
+
+See `docs/limitations.md`. The main ones:
+
+- fastest routes leave out waiting and transfers, and may combine trips;
+- all service days are combined;
+- interpolation ignores distance;
+- the network has been tried on one real feed only.
+
+### Next steps (week 4)
+
+`delay_simulator.py`:
+
+1. Take a `trip_id`, a starting stop and a delay in seconds or minutes.
+2. Add the delay unchanged to every stop from the starting stop onwards, with
+   no recovery. Stops before it keep their scheduled times.
+3. Return a table with these columns:
+   - `stop_sequence`, `stop_id`, `stop_name`;
+   - scheduled and simulated arrival and departure, both in seconds and as
+     `HH:MM:SS`;
+   - the delay;
+   - a `time_source` column (`scheduled` or `interpolated`).
+4. Reject an unknown trip, or a stop the trip doesn't call at, with a clear
+   error.
+5. Add `railpulse simulate-delay` with CSV/JSON export to `outputs/reports/`.
+   Label every result as simulated.
+
+Two things to decide with the project owner first:
+
+- If the trip calls at the starting stop more than once, which call should the
+  delay start at?
+- Should interpolated stop times appear in the output, and if so, how should
+  they be marked?
+
 ## 2026-11-23: Week 2, first real feed (Caltrain)
 
 ### Goal

@@ -67,6 +67,52 @@ def test_validation_warnings_do_not_change_the_exit_code(feed_copy, capsys):
     assert captured.err == ""
 
 
+def test_network_writes_reports_and_figures(sample_feed_dir, tmp_path, capsys):
+    exit_code = main(["network", "--feed", str(sample_feed_dir), "--output", str(tmp_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert captured.err == ""
+    assert "Top 5 stops by betweenness centrality" in captured.out
+    assert "platforms merged into stations" in captured.out
+    for name in ("reports/network_nodes.csv", "reports/network_edges.csv",
+                 "reports/network_summary.json", "figures/network_overview.png",
+                 "figures/centrality_ranking.png"):
+        assert (tmp_path / name).is_file(), name
+
+
+def test_network_prints_the_fastest_route(sample_feed_dir, tmp_path, capsys):
+    argv = ["network", "--feed", str(sample_feed_dir), "--output", str(tmp_path),
+            "--path", "0100", "0400", "--stop-level"]
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert "Fastest scheduled route: 31 min" in out
+    assert "every stop separate" in out
+
+
+def test_network_with_unknown_stop_fails_before_writing(sample_feed_dir, tmp_path, capsys):
+    argv = ["network", "--feed", str(sample_feed_dir), "--output", str(tmp_path),
+            "--path", "0100", "9999"]
+    exit_code = main(argv)
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert captured.err == "railpulse: error: Stop '9999' is not in the feed's stops.txt.\n"
+    assert not any(tmp_path.iterdir())
+
+
+def test_network_rejects_an_invalid_feed(feed_copy, tmp_path, capsys):
+    path = feed_copy / "stop_times.txt"
+    path.write_text(path.read_text(encoding="utf-8").replace(",0300,3,1", ",9999,3,1", 1), encoding="utf-8")
+
+    exit_code = main(["network", "--feed", str(feed_copy), "--output", str(tmp_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert captured.err.startswith("railpulse: error: GTFS feed ")
+    assert "failed validation with 1 error" in captured.err
+
+
 def test_summary_requires_a_feed(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["summary"])

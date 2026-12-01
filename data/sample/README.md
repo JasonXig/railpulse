@@ -46,8 +46,8 @@ Each one is there so that a test can check RailPulse handles it on purpose:
 | One-way service | the express runs 0100 → 0300 with no return trip | The reverse direction must not be invented. |
 | A stop pair shared by two routes | 0300 → 0400 is served by trips 101 and 102 (route 01) and 201 (route 02) | Repeated connections must be combined, not overwritten. |
 
-The last two cases matter for the network model in a later milestone; they're
-included now so the sample doesn't have to change then.
+The last two cases matter for the network model. They were in the sample from
+week 1, and the week 3 tests check both.
 
 ## Expected row counts
 

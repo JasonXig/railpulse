@@ -44,11 +44,14 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
 #: Identifier columns whose values must be unique within their table.
 UNIQUE_COLUMNS: dict[str, str] = {"stops": "stop_id", "routes": "route_id", "trips": "trip_id"}
 
-#: References between tables, as (table, column, referenced table, referenced column).
+#: References between tables, as (table, column, referenced table, referenced
+#: column). An optional column such as ``parent_station`` is checked only when
+#: the feed has it.
 REFERENCES: tuple[tuple[str, str, str, str], ...] = (
     ("trips", "route_id", "routes", "route_id"),
     ("stop_times", "trip_id", "trips", "trip_id"),
     ("stop_times", "stop_id", "stops", "stop_id"),
+    ("stops", "parent_station", "stops", "stop_id"),
 )
 
 #: How many row numbers an issue keeps as examples.
